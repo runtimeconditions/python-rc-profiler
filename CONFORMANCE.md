@@ -92,9 +92,8 @@ checked the `pip --report` URLs for HTTP retrieval. It removed ambient
 profiler runtime environment. The workload sources use absolute imports from
 those installed distributions; they contain a sentinel that raises if
 executed. The installed `runtimeconditions-python-profiler` console script,
-not source code from this repository, ran `profile verify-bindings` and
-`profile generate` for every case.
-
+not source code from this repository, ran `verify-bindings` and
+`generate` for every case.
 | Check | Final result |
 | --- | --- |
 | Positive profiles | **19/19** successful; full YAML matches the independently reviewed bytes and repeats identically. Emitted extension IDs match direct contributors. |

@@ -65,10 +65,10 @@ where the profiler or binding packages were built:
 
 ```sh
 "$PROFILE_ENV/bin/runtimeconditions-python-profiler" \
-  profile verify-bindings --project "$PROJECT_DIR"
+  verify-bindings --project "$PROJECT_DIR"
 
 "$PROFILE_ENV/bin/runtimeconditions-python-profiler" \
-  profile generate \
+  generate \
   --project "$PROJECT_DIR" \
   --name orders \
   --workload-uri https://services.example.com/orders \

@@ -67,10 +67,16 @@ class InstalledBindingDiscovery:
     def discover(self, project_root: Path) -> InstalledBindingDiscoveryResult:
         root = project_root.absolute().resolve()
         if not root.is_dir():
-            raise RuntimeConditionsError(f"workload directory does not exist: {root}")
+            raise RuntimeConditionsError(
+                f"workload directory does not exist: {root}. "
+                "Check that --project points to an existing directory."
+            )
         source_files = workload_source_files(root)
         if not source_files:
-            raise RuntimeConditionsError(f"no Python source files found under {root}")
+            raise RuntimeConditionsError(
+                f"no Python source files found under {root}. "
+                "Add Python source files to the workload directory or check the --project path."
+            )
         imports = _source_imports(source_files)
         imports_by_root: dict[str, list[SourceImport]] = {}
         for item in imports:
