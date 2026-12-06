@@ -166,6 +166,37 @@ jobs:
             --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" \
             --commit "$RELEASE_COMMIT" "${args[@]}"
 
+  notify-homebrew:
+    needs: [build, release]
+    if: needs.build.outputs.prerelease != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: package-distribution
+    permissions:
+      contents: none
+    steps:
+      - name: Check that the dispatch token is configured
+        id: token
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_REPO_DISPATCH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "::notice::HOMEBREW_REPO_DISPATCH_TOKEN is not set, so the Homebrew formula is not updated"; fi
+      - name: Check that the tap accepts the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The tap updates formulas only for vMAJOR.MINOR.PATCH tags.
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "supported=true" >> "$GITHUB_OUTPUT"; else echo "::notice::$TAG is not a vMAJOR.MINOR.PATCH tag, so the Homebrew formula is not updated"; fi
+      - name: Trigger the Homebrew formula update
+        if: steps.token.outputs.present == 'true' && steps.tag.outputs.supported == 'true'
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.HOMEBREW_REPO_DISPATCH_TOKEN }}
+          repository: runtimeconditions/homebrew-tools
+          event-type: rc-profiler-python-release-published
+          client-payload: '{"tag":"${{ github.ref_name }}"}'
+
   pypi:
     needs: release
     if: >-

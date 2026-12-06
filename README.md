@@ -22,8 +22,8 @@ python3 -m venv "$PROJECT_DIR/.venv"
 
 Install the profiler itself in either of two ways:
 
-- **In its own environment**, with `pipx install runtimeconditions-profiler` or
-  `uv tool install runtimeconditions-profiler`. It then reads the workload's environment, chosen in
+- **In its own environment**, with `brew install runtimeconditions/tools/rc-profiler-python`,
+  `pipx install runtimeconditions-profiler`, or `uv tool install runtimeconditions-profiler`. It then reads the workload's environment, chosen in
   this order: the `--python` option, the active virtual environment (`$VIRTUAL_ENV`), and `.venv` or
   `venv` in the project directory.
 - **In the workload's environment**, with `"$PROJECT_DIR/.venv/bin/python" -m pip install
@@ -204,6 +204,14 @@ assets are uploaded. An existing draft can be completed; retries verify any
 existing assets and refuse to replace different bytes. Released versions need
 new version numbers and tags for changed artifacts. The workflow uses the
 repository's `GITHUB_TOKEN`; no publication secret is needed for this step.
+
+After a stable release is published, the `notify-homebrew` job sends the tag to
+[runtimeconditions/homebrew-tools](https://github.com/runtimeconditions/homebrew-tools), which
+updates the `rc-profiler-python` formula to the new source archive. The job runs in the
+`package-distribution` environment and needs its `HOMEBREW_REPO_DISPATCH_TOKEN` secret, as in the
+other profiler repositories. Without the secret it prints a notice and the release still succeeds.
+Prerelease tags, and stable tags not of the form `vMAJOR.MINOR.PATCH` such as `v1.0`, do not
+update the formula.
 
 To reproduce a tagged release locally, use a fresh `dist` directory:
 
