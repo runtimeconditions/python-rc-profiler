@@ -163,9 +163,12 @@ def run_profile_verify_bindings(args: argparse.Namespace) -> int:
         }
         for item in verified.packages
     ]
+    environment = verified.environment
+    python = {"executable": environment.executable, "version": ".".join(map(str, environment.version))}
     if args.json:
-        print(json.dumps({"packages": packages}, sort_keys=True))
+        print(json.dumps({"packages": packages, "python": python}, sort_keys=True))
     else:
+        print(f"read packages from {python['executable']} (Python {python['version']})")
         for item in packages:
             marker = "" if item["direct"] else " (dependency)"
             print(f"verified {item['distribution']}=={item['version']} ({item['importPackage']}){marker}")

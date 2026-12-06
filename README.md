@@ -81,7 +81,8 @@ determined statically produces a source-located error.
 
 The project and output paths below are absolute paths to **your workload**,
 independent of where the profiler or binding packages were built. The
-profiler finds `$PROJECT_DIR/.venv` by itself:
+profiler finds `$PROJECT_DIR/.venv` by itself, and `verify-bindings` prints the interpreter whose
+packages it read:
 
 ```sh
 runtimeconditions-python-profiler verify-bindings --project "$PROJECT_DIR"

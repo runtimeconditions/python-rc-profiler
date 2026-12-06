@@ -122,7 +122,7 @@ def test_a_venv_on_the_same_base_python_is_still_queried(tmp_path: Path, no_acti
     site = make_venv(project / ".venv")
     environment = select_environment(project)
     assert environment != PythonEnvironment.current()
-    assert environment.search_path is not None and str(site) in environment.search_path
+    assert any(Path(item).resolve() == site.resolve() for item in environment.search_path or ())
 
 
 def test_relative_python_option_is_run_from_the_current_directory(
@@ -204,3 +204,19 @@ def test_cli_passes_the_python_option(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(cli, "verified_installed_bindings", fake)
     assert cli.main(["verify-bindings", "--project", str(tmp_path), "--python", "/venv/bin/python"]) == 0
     assert seen == ["/venv/bin/python"]
+
+
+def test_verify_bindings_names_the_environment_it_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    environment = PythonEnvironment("/workload/.venv/bin/python", (3, 12, 4), ("/workload/site",))
+    monkeypatch.setattr(
+        cli, "verified_installed_bindings",
+        lambda project, python=None: verify.VerifiedBindingSet((), (), environment),
+    )
+    assert cli.main(["verify-bindings", "--project", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == "read packages from /workload/.venv/bin/python (Python 3.12.4)\n"
+    assert cli.main(["verify-bindings", "--project", str(tmp_path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["python"] == {
+        "executable": "/workload/.venv/bin/python", "version": "3.12.4",
+    }

@@ -1021,8 +1021,9 @@ def test_verify_bindings_says_which_packages_the_workload_imports_and_which_only
         "extra_binding": True, base.installed.distribution: False}
 
 def test_generate_json_returns_structured_error(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.delenv("VIRTUAL_ENV", raising=False)
     (tmp_path / "app.py").write_text("print('hello')\n", encoding="utf-8")
     status = cli.main([
         "generate", "--project", str(tmp_path),
@@ -1037,7 +1038,9 @@ def test_generate_json_returns_structured_error(
             "message": (
                 "no installed generated binding imports found in workload. "
                 "Ensure the required generated binding packages are installed "
-                "and imported in your Python source files."
+                "and imported in your Python source files. "
+                f"Packages were read from the environment of {sys.executable}; "
+                "use --python to read the workload's environment instead."
             ),
         }
     }

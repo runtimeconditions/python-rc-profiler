@@ -12,7 +12,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib import metadata, resources
 from pathlib import Path, PurePosixPath
@@ -59,6 +59,8 @@ class VerifiedBindingPackage:
 class VerifiedBindingSet:
     packages: tuple[VerifiedBindingPackage, ...]
     imported_packages: tuple[VerifiedBindingPackage, ...]
+    # The environment the packages were read from.
+    environment: PythonEnvironment = field(default_factory=PythonEnvironment.current)
 
 
 class _StrictLoader(yaml.SafeLoader):
@@ -422,7 +424,9 @@ class InstalledBindingVerifier:
             raise RuntimeConditionsError(
                 "no installed generated binding imports found in workload. "
                 "Ensure the required generated binding packages are installed "
-                "and imported in your Python source files."
+                "and imported in your Python source files. "
+                f"Packages were read from the environment of {discovery.environment.executable}; "
+                "use --python to read the workload's environment instead."
             )
         environment = discovery.environment
         schemas = _schemas()
@@ -517,7 +521,7 @@ class InstalledBindingVerifier:
         _verify_imports(discovery, verified)
         ordered = tuple(sorted(verified.values(), key=lambda item: item.installed.distribution))
         imported = tuple(verified[canonicalize_name(item.distribution)] for item in discovery.packages)
-        return VerifiedBindingSet(ordered, imported)
+        return VerifiedBindingSet(ordered, imported, discovery.environment)
 
 
 def _verify_closure(
