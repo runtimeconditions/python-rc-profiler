@@ -259,6 +259,8 @@ def replace_resource(record: DistributionRecord, resource: str, document: dict[s
 def verified_distribution(
     tmp_path: Path, name: str = "example-binding", import_package: str = "example_binding",
     extension_id: str = "https://example.test/extension:1.0.0", kind: str = "service",
+    root_closure_fields: dict[str, object] | None = None,
+    model_root_fields: dict[str, object] | None = None,
 ) -> DistributionRecord:
     record = binding_distribution(tmp_path, name=name, import_package=import_package)
     package = record.root / import_package
@@ -286,8 +288,8 @@ def verified_distribution(
         "kind": "RuntimeConditionsBindingModel",
         "metadata": {"normalizer": {"name": "test-normalizer", "version": "1", "sha256": "0" * 64}},
         "coreProfileSchema": {"id": "https://example.test/core", "version": "1", "semanticSha256": "0" * 64},
-        "rootExtension": root,
-        "extensions": [root],
+        "rootExtension": {**root, **(model_root_fields or {})},
+        "extensions": [{**root, **(root_closure_fields or {})}],
         "vocabulary": {"ownedDeclarations": [{"coordinate": f"kind:{kind}", "owner": root["id"], "kind": kind, "provenance": {"owner": root["id"], "extensionSha256": extension_digest, "coordinate": f"kind:{kind}"}}]},
     }
     model_digest = verify._canonical_sha256(model)
@@ -340,6 +342,50 @@ def test_installed_binding_verifies_without_importing_code(tmp_path: Path, monke
     assert len(result.packages) == 1
     assert result.imported_packages[0].manifest["declarations"][0]["function"] == "service"
     assert "example_binding" not in sys.modules
+
+
+def verify_example_workload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record: DistributionRecord) -> verify.VerifiedBindingSet:
+    workload = tmp_path / "workload"
+    workload.mkdir()
+    (workload / "app.py").write_text("from example_binding import service\n")
+    set_distributions(monkeypatch, record)
+    return verify.InstalledBindingVerifier().verify(installed.InstalledBindingDiscovery().discover(workload))
+
+
+def test_root_closure_entry_may_carry_the_description_the_specification_defines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = verified_distribution(tmp_path, root_closure_fields={"description": "An example extension."})
+    assert len(verify_example_workload(tmp_path, monkeypatch, record).packages) == 1
+
+
+def test_closure_only_fields_come_from_the_binding_model_schema() -> None:
+    assert verify._closure_entry_only_fields() == {"dependencies", "description"}
+
+
+def test_root_closure_entry_must_otherwise_equal_the_root_extension(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = verified_distribution(
+        tmp_path, root_closure_fields={"description": "An example extension.", "semanticSha256": "1" * 64})
+    with pytest.raises(RuntimeConditionsError, match="model root is absent from extension closure"):
+        verify_example_workload(tmp_path, monkeypatch, record)
+
+
+@pytest.mark.parametrize(
+    ("closure_fields", "root_fields", "unexpected"),
+    [
+        ({"notes": "not in the specification"}, {}, "notes"),
+        ({}, {"description": "rootExtension has no description in the specification"}, "description"),
+    ],
+)
+def test_fields_outside_the_specification_are_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    closure_fields: dict[str, object], root_fields: dict[str, object], unexpected: str,
+) -> None:
+    record = verified_distribution(tmp_path, root_closure_fields=closure_fields, model_root_fields=root_fields)
+    with pytest.raises(RuntimeConditionsError, match=f"binding-model.yaml.*{unexpected}"):
+        verify_example_workload(tmp_path, monkeypatch, record)
 
 
 def test_modified_generated_binding_source_fails_record_check(

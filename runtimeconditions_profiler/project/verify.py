@@ -121,6 +121,29 @@ def _schemas() -> dict[str, dict[str, Any]]:
         raise RuntimeConditionsError(f"profiler schema bundle is unavailable: {exc}") from exc
 
 
+def _closure_entry_only_fields() -> frozenset[str]:
+    """The fields the binding-model schema allows on an extension closure entry but not on rootExtension.
+
+    Read from the bundled schema, so the root comparison follows the specification: any other field on
+    either object is compared, and fields outside the specification are rejected by schema validation.
+    """
+    schema = _schemas()[SCHEMAS["runtimeconditions.binding-model.yaml"]]
+
+    def resolve(node: dict[str, Any]) -> dict[str, Any]:
+        while "$ref" in node:
+            reference = node["$ref"]
+            if not reference.startswith("#/"):
+                raise RuntimeConditionsError(f"binding-model schema: unsupported reference {reference}")
+            node = schema
+            for part in reference[2:].split("/"):
+                node = node[part]
+        return node
+
+    root = resolve(schema["properties"]["rootExtension"])
+    entry = resolve(resolve(schema["properties"]["extensions"])["items"])
+    return frozenset(entry["properties"]) - frozenset(root["properties"])
+
+
 def _validate(document: dict[str, Any], schema: dict[str, Any], name: str) -> None:
     try:
         first = next(Draft202012Validator(schema).iter_errors(document), None)
@@ -515,10 +538,14 @@ def _verify_closure(
     locks = {parse_identifier(entry): entry for entry in lock_entries}
     if len(models) != len(model_entries) or len(locks) != len(lock_entries) or set(models) != set(locks):
         raise RuntimeConditionsError(f"{name}: dependency lock does not match model closure")
-    root_id = parse_identifier(package.model["rootExtension"])
+    # The closure entry of the root extension must equal rootExtension exactly, apart from the fields
+    # the binding-model schema defines only for closure entries (its dependencies and description).
+    root = package.model["rootExtension"]
+    root_id = parse_identifier(root)
+    closure_only = _closure_entry_only_fields()
     if root_id not in models or {
-        key: value for key, value in models[root_id].items() if key != "dependencies"
-    } != package.model["rootExtension"]:
+        key: value for key, value in models[root_id].items() if key not in closure_only
+    } != root:
         raise RuntimeConditionsError(f"{name}: model root is absent from extension closure")
     edges = {(reference(entry["from"]), reference(entry["to"])) for entry in package.model.get("dependencyEdges", [])}
     derived_edges = {(parse_identifier(entry), reference(dep)) for entry in model_entries for dep in entry.get("dependencies", [])}
