@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -30,6 +29,7 @@ from packaging.version import InvalidVersion, Version
 
 from ..errors import RuntimeConditionsError
 from ..extension.identity import definition_identifier, parse_identifier
+from .environment import PythonEnvironment
 from .installed import (
     MAX_RESOURCE_BYTES,
     RESOURCE_NAMES,
@@ -260,15 +260,15 @@ def _recorded_bytes(
     return data
 
 
-def _load_dependency(name: str, import_package: str) -> InstalledBindingPackage:
+def _load_dependency(environment: PythonEnvironment, name: str, import_package: str) -> InstalledBindingPackage:
     try:
-        distribution = metadata.distribution(name)
+        distribution = environment.distribution(name)
     except metadata.PackageNotFoundError as exc:
         raise RuntimeConditionsError(f"required binding distribution {name} is not installed") from exc
     actual_name = distribution.metadata.get("Name", "")
     if canonicalize_name(actual_name) != canonicalize_name(name):
         raise RuntimeConditionsError(f"binding dependency {name} resolved as {actual_name}")
-    owners = metadata.packages_distributions().get(import_package, ())
+    owners = environment.packages_distributions().get(import_package, ())
     if len(owners) != 1 or canonicalize_name(owners[0]) != canonicalize_name(name):
         raise RuntimeConditionsError(f"binding dependency {name} does not uniquely own {import_package}")
     if distribution.files is None or not any(
@@ -424,6 +424,7 @@ class InstalledBindingVerifier:
                 "Ensure the required generated binding packages are installed "
                 "and imported in your Python source files."
             )
+        environment = discovery.environment
         schemas = _schemas()
         pending = list(discovery.packages)
         verified: dict[str, VerifiedBindingPackage] = {}
@@ -436,7 +437,7 @@ class InstalledBindingVerifier:
                     raise RuntimeConditionsError(f"conflicting installed binding identity for {package.distribution}")
                 continue
             try:
-                distribution = metadata.distribution(package.distribution)
+                distribution = environment.distribution(package.distribution)
             except metadata.PackageNotFoundError as exc:
                 raise RuntimeConditionsError(f"{package.distribution}: installed metadata disappeared during verification") from exc
             if distribution.version != package.version or distribution.metadata.get("Name") != package.distribution:
@@ -475,8 +476,11 @@ class InstalledBindingVerifier:
             if not matches_python:
                 raise RuntimeConditionsError(f"{package.distribution}: installed Requires-Python differs from binding manifests")
             minimum = tuple(map(int, manifest["package"]["minimumPythonVersion"].split(".")))
-            if sys.version_info[:2] < minimum:
-                raise RuntimeConditionsError(f"{package.distribution}: requires Python {minimum[0]}.{minimum[1]}")
+            if environment.version[:2] < minimum:
+                raise RuntimeConditionsError(
+                    f"{package.distribution}: requires Python {minimum[0]}.{minimum[1]}, "
+                    f"but {environment.executable} is Python {environment.version[0]}.{environment.version[1]}"
+                )
             provenance = release["provenance"]
             if provenance["mode"] == "production":
                 prefix = f"bindings/{release['package']['packageKey']}/python"
@@ -500,7 +504,7 @@ class InstalledBindingVerifier:
             for dependency in release["packageDependencies"]:
                 dep_key = canonicalize_name(dependency["coordinate"])
                 if dep_key not in verified and all(canonicalize_name(item.distribution) != dep_key for item in pending):
-                    pending.append(_load_dependency(dependency["coordinate"], dependency["name"]))
+                    pending.append(_load_dependency(environment, dependency["coordinate"], dependency["name"]))
 
         by_extension: dict[tuple[str, str], VerifiedBindingPackage] = {}
         for package in verified.values():
@@ -509,7 +513,7 @@ class InstalledBindingVerifier:
                 raise RuntimeConditionsError(f"duplicate installed binding extension {extension_id}")
             by_extension[extension_id] = package
         for package in verified.values():
-            _verify_closure(package, verified, by_extension)
+            _verify_closure(environment, package, verified, by_extension)
         _verify_imports(discovery, verified)
         ordered = tuple(sorted(verified.values(), key=lambda item: item.installed.distribution))
         imported = tuple(verified[canonicalize_name(item.distribution)] for item in discovery.packages)
@@ -517,6 +521,7 @@ class InstalledBindingVerifier:
 
 
 def _verify_closure(
+    environment: PythonEnvironment,
     package: VerifiedBindingPackage,
     all_packages: dict[str, VerifiedBindingPackage],
     by_extension: dict[tuple[str, str], VerifiedBindingPackage],
@@ -592,7 +597,7 @@ def _verify_closure(
     expected_extensions = {reference(dep) for dep in models[root_id].get("dependencies", [])}
     if {reference(item["extension"]) for item in dependencies} != expected_extensions:
         raise RuntimeConditionsError(f"{name}: direct package dependencies do not match root extension edges")
-    distribution = metadata.distribution(name)
+    distribution = environment.distribution(name)
     try:
         requirements = [Requirement(value) for value in distribution.requires or []]
     except InvalidRequirement as exc:

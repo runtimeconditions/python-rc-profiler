@@ -7,11 +7,12 @@ not use ``importlib.resources.files(package)``, which can execute package code.
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
 
 from ..errors import RuntimeConditionsError
+from .environment import PythonEnvironment
 from ..source.python import workload_source_files
 
 
@@ -61,10 +62,14 @@ class ResolvedBindingImport:
 class InstalledBindingDiscoveryResult:
     packages: tuple[InstalledBindingPackage, ...]
     imports: tuple[ResolvedBindingImport, ...]
+    environment: PythonEnvironment = field(default_factory=PythonEnvironment.current)
 
 
 class InstalledBindingDiscovery:
-    def discover(self, project_root: Path) -> InstalledBindingDiscoveryResult:
+    def discover(
+        self, project_root: Path, environment: PythonEnvironment | None = None,
+    ) -> InstalledBindingDiscoveryResult:
+        environment = environment or PythonEnvironment.current()
         root = project_root.absolute().resolve()
         if not root.is_dir():
             raise RuntimeConditionsError(
@@ -82,7 +87,7 @@ class InstalledBindingDiscovery:
         for item in imports:
             imports_by_root.setdefault(item.package_root, []).append(item)
 
-        package_distributions = metadata.packages_distributions()
+        package_distributions = environment.packages_distributions()
         packages: list[InstalledBindingPackage] = []
         for package_root, package_imports in sorted(imports_by_root.items()):
             distribution_names = sorted(package_distributions.get(package_root, ()))
@@ -92,7 +97,7 @@ class InstalledBindingDiscovery:
             package_init_owners: list[str] = []
             for distribution_name in distribution_names:
                 try:
-                    distribution = metadata.distribution(distribution_name)
+                    distribution = environment.distribution(distribution_name)
                 except metadata.PackageNotFoundError as exc:
                     raise RuntimeConditionsError(
                         f"{package_imports[0].location}: installed distribution metadata for "
@@ -195,6 +200,7 @@ class InstalledBindingDiscovery:
                 for item in imports
                 if item.package_root in by_root
             ),
+            environment=environment,
         )
 
 

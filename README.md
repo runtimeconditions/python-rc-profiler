@@ -2,29 +2,43 @@
 
 The profiler turns declarations in a Python codebase into a validated Runtime
 Conditions Profile. Your code imports **generated binding distributions
-installed in the same Python environment as the profiler**. The profiler
-finds those distributions through Python package metadata, reads their fixed
+installed in your workload's Python environment**. The profiler finds those
+distributions through that environment's package metadata, reads their fixed
 binding resources, and analyzes your source without importing the bindings or
-running the application. Python 3.11 or newer is required.
+your code. Python 3.11 or newer is required.
 
 ## Install
 
-The profiler is published to PyPI as `runtimeconditions-profiler`. Install it **into the same virtual
-environment as the binding distributions your workload imports**, because it finds them through that
-environment's package metadata. Do not use `pipx`, which would give it an environment of its own.
+The profiler is published to PyPI as `runtimeconditions-profiler`. Install the binding distributions
+your workload imports into the workload's virtual environment, as with any dependency:
 
 ```sh
-PROFILE_ENV=/Users/alex/.venvs/orders-profile
 PROJECT_DIR=/Users/alex/work/orders
-python3 -m venv "$PROFILE_ENV"
-"$PROFILE_ENV/bin/python" -m pip install \
-  runtimeconditions-profiler \
+python3 -m venv "$PROJECT_DIR/.venv"
+"$PROJECT_DIR/.venv/bin/python" -m pip install \
   runtimeconditions-common-integrations \
   runtimeconditions-env-configuration
 ```
 
-Keep `PROFILE_ENV` and `PROJECT_DIR` set in the same shell for the commands below. The bindings are
-resolved by name and version from PyPI, or from your organization's configured Python package index.
+Install the profiler itself in either of two ways:
+
+- **In its own environment**, with `pipx install runtimeconditions-profiler` or
+  `uv tool install runtimeconditions-profiler`. It then reads the workload's environment, chosen in
+  this order: the `--python` option, the active virtual environment (`$VIRTUAL_ENV`), and `.venv` or
+  `venv` in the project directory.
+- **In the workload's environment**, with `"$PROJECT_DIR/.venv/bin/python" -m pip install
+  runtimeconditions-profiler`. It then reads the environment it runs in.
+
+For an environment somewhere else, such as one Poetry or uv manages, pass its interpreter:
+`--python "$(poetry env info -e)"`. Whichever interpreter is chosen, from `--python`, `$VIRTUAL_ENV`,
+or the project's `.venv` or `venv`, the profiler runs it once to ask for its module search path and
+Python version. That starts the interpreter's own site setup, such as `.pth` files, as running your
+workload would, but it imports nothing from the workload or the bindings. Because the interpreter in
+the project's `.venv` or `venv` is run, use the profiler only on checkouts you trust, as you would
+before installing their dependencies, or pass `--python` to choose the interpreter yourself.
+
+Keep `PROJECT_DIR` set in the same shell for the commands below. The bindings are resolved by name and
+version from PyPI, or from your organization's configured Python package index.
 `runtimeconditions-common-integrations` and `runtimeconditions-env-configuration` are the first-party
 ones; a binding for another extension comes from whoever publishes it.
 
@@ -36,9 +50,15 @@ versions, digests, and dependency closure. Installing loose generated `.py` file
 contract. No `extensions` repository checkout, local binding file path, editable install, or
 checkout-based `PYTHONPATH` is part of this workflow.
 
-With the [`rc` CLI](https://github.com/runtimeconditions/rc-cli), put the environment's `bin` directory on
-`PATH` (or set `RC_PYTHON_PROFILER` to the script) and run `rc profile python generate ...`; everything
-after `python` goes to this profiler unchanged.
+With the [`rc` CLI](https://github.com/runtimeconditions/rc-cli), run `rc profile python generate ...`;
+everything after `python` goes to this profiler unchanged, including `--python`. `rc` finds the
+profiler as `runtimeconditions-python-profiler` on `PATH`. If it is not on `PATH`, set
+`RC_PYTHON_PROFILER` to its full path:
+
+```sh
+export RC_PYTHON_PROFILER="$HOME/.local/bin/runtimeconditions-python-profiler"
+rc profile python generate --project "$PROJECT_DIR" --name orders --workload-uri https://services.example.com/orders
+```
 
 ## Declare conditions in your workload
 
@@ -59,15 +79,14 @@ determined statically produces a source-located error.
 
 ## Verify bindings and generate a profile
 
-Run the installed console script from the same environment. The project and
-output paths below are absolute paths to **your workload**, independent of
-where the profiler or binding packages were built:
+The project and output paths below are absolute paths to **your workload**,
+independent of where the profiler or binding packages were built. The
+profiler finds `$PROJECT_DIR/.venv` by itself:
 
 ```sh
-"$PROFILE_ENV/bin/runtimeconditions-python-profiler" \
-  verify-bindings --project "$PROJECT_DIR"
+runtimeconditions-python-profiler verify-bindings --project "$PROJECT_DIR"
 
-"$PROFILE_ENV/bin/runtimeconditions-python-profiler" \
+runtimeconditions-python-profiler \
   generate \
   --project "$PROJECT_DIR" \
   --name orders \

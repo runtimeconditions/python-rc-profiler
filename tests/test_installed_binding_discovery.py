@@ -895,7 +895,7 @@ def test_cli_writes_validated_profile_and_preserves_existing_output_on_failure(
     (workload / "app.py").write_text("import example_binding as b\nb.service(b.Http())\n")
     base = base_semantic_package()
     bindings = semantic_set(base)
-    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project: bindings)
+    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project, python=None: bindings)
     output = tmp_path / "profile.yaml"
     args = [
         "generate", "--project", str(workload), "--name", "sample",
@@ -922,7 +922,7 @@ def test_cli_preserves_existing_output_if_atomic_replace_fails(
     workload.mkdir()
     (workload / "app.py").write_text("import example_binding as b\nb.service(b.Http())\n")
     bindings = semantic_set(base_semantic_package())
-    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project: bindings)
+    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project, python=None: bindings)
     output = tmp_path / "profile.yaml"
     output.write_text("previous result\n")
 
@@ -959,7 +959,7 @@ def generated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: lis
     workload = tmp_path / name
     workload.mkdir()
     (workload / "app.py").write_text(source)
-    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project: semantic_set(base_semantic_package()))
+    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project, python=None: semantic_set(base_semantic_package()))
     output = tmp_path / f"{name}.yaml"
     assert cli.main([*args, "--project", str(workload), "--name", "sample", "--workload-uri", "example/sample", "--out", str(output)]) == 0
     return output.read_text(encoding="utf-8")
@@ -1010,7 +1010,7 @@ def test_verify_bindings_says_which_packages_the_workload_imports_and_which_only
     for package in both.packages:
         package.model["metadata"] = {"semanticSha256": "0" * 64}
     imported_extra_only = verify.VerifiedBindingSet(both.packages, (extra,))
-    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project: imported_extra_only)
+    monkeypatch.setattr(cli, "verified_installed_bindings", lambda project, python=None: imported_extra_only)
     status, out, _ = run_cli(["verify-bindings", "--project", str(tmp_path)], capsys)
     assert status == 0
     by_name = {line.split()[1].split("==")[0]: line for line in out.splitlines()}

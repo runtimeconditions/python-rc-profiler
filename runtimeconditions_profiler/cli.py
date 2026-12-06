@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .errors import RuntimeConditionsError
 from .profile.writer import ProfileYamlWriter
+from .project.environment import select_environment
 from .project.installed import InstalledBindingDiscovery
 from .project.verify import InstalledBindingVerifier, VerifiedBindingSet
 from .profile.generated import GeneratedBindingExtractor
@@ -28,11 +29,19 @@ class RuntimeConditionsArgumentParser(argparse.ArgumentParser):
         )
 
 USAGE = (
-    f"{NAME} verify-bindings --project DIR [--json]\n"
+    f"{NAME} verify-bindings --project DIR [--python PATH] [--json]\n"
     f"       {NAME} generate --project DIR --name NAME "
-    "--workload-uri URI [--workload-version VERSION] [--out FILE] [--json]\n"
+    "--workload-uri URI [--workload-version VERSION] [--out FILE] [--python PATH] [--json]\n"
     f"       {NAME} --version [--json]"
 )
+
+PYTHON_HELP = (
+    "path to the Python interpreter of the workload's environment. Defaults to the active "
+    "virtual environment ($VIRTUAL_ENV), then .venv or venv in the project, then this "
+    "profiler's own interpreter. The chosen interpreter is run once to read its module "
+    "search path."
+)
+
 
 def get_command_prefix() -> str:
     return os.environ.get("RC_COMMAND_PREFIX", NAME)
@@ -62,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         "generate",
         usage=(
             f"{get_command_prefix()} generate --project DIR --name NAME "
-            "--workload-uri URI [--workload-version VERSION] [--out FILE] [--json]"
+            "--workload-uri URI [--workload-version VERSION] [--out FILE] [--python PATH] [--json]"
         ),
     )
     profile_generate.add_argument("--project", default=".")
@@ -70,14 +79,16 @@ def main(argv: list[str] | None = None) -> int:
     profile_generate.add_argument("--workload-uri", required=True)
     profile_generate.add_argument("--workload-version")
     profile_generate.add_argument("--out")
+    profile_generate.add_argument("--python", help=PYTHON_HELP)
     profile_generate.add_argument("--json", action="store_true")
 
     profile_verify = subparsers.add_parser(
         "verify-bindings",
-        help="verify installed generated bindings without running application or binding code",
-        usage=f"{get_command_prefix()} verify-bindings --project DIR [--json]",
+        help="verify installed generated bindings without importing application or binding code",
+        usage=f"{get_command_prefix()} verify-bindings --project DIR [--python PATH] [--json]",
     )
     profile_verify.add_argument("--project", default=".")
+    profile_verify.add_argument("--python", help=PYTHON_HELP)
     profile_verify.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
@@ -104,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_profile_generate(args: argparse.Namespace) -> int:
-    verified = verified_installed_bindings(Path(args.project))
+    verified = verified_installed_bindings(Path(args.project), args.python)
     extracted = GeneratedBindingExtractor(verified).extract(Path(args.project))
     profile = GeneratedProfileValidator(verified).build(
         extracted, args.name, args.workload_uri, args.workload_version,
@@ -131,13 +142,14 @@ def run_profile_generate(args: argparse.Namespace) -> int:
     return 0
 
 
-def verified_installed_bindings(project: Path) -> VerifiedBindingSet:
-    discovery = InstalledBindingDiscovery().discover(project)
+def verified_installed_bindings(project: Path, python: str | None = None) -> VerifiedBindingSet:
+    environment = select_environment(project.absolute().resolve(), python)
+    discovery = InstalledBindingDiscovery().discover(project, environment)
     return InstalledBindingVerifier().verify(discovery)
 
 
 def run_profile_verify_bindings(args: argparse.Namespace) -> int:
-    verified = verified_installed_bindings(Path(args.project))
+    verified = verified_installed_bindings(Path(args.project), args.python)
     direct = {item.installed.distribution for item in verified.imported_packages}
     packages = [
         {
