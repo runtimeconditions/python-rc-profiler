@@ -1229,6 +1229,10 @@
           "semanticSha256": {
             "$ref": "#/$defs/sha256"
           },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
           "dependencies": {
             "type": "array",
             "x-runtimeconditions-ordering": "set",
@@ -1395,6 +1399,10 @@
             "type": "string",
             "minLength": 1
           },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
           "provenance": {
             "$ref": "#/$defs/provenance"
           }
@@ -1424,6 +1432,10 @@
             "minLength": 1
           },
           "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
             "type": "string",
             "minLength": 1
           },
@@ -1473,6 +1485,10 @@
             "minLength": 1
           },
           "interfaceType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
             "type": "string",
             "minLength": 1
           },
@@ -1562,6 +1578,10 @@
               "boolean",
               "null"
             ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -1767,6 +1787,10 @@
           },
           "constraints": {
             "type": "object"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
           },
           "provenance": {
             "$ref": "#/$defs/provenance"
@@ -2380,6 +2404,9 @@
             "type": "string",
             "minLength": 1
           },
+          "description": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
           "semanticSha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
@@ -2487,6 +2514,9 @@
         "properties": {
           "name": {
             "$ref": "#/$defs/nonEmptyString"
+          },
+          "description": {
+            "$ref": "#/$defs/nonEmptyString"
           }
         }
       },
@@ -2499,6 +2529,9 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
+          "description": {
             "$ref": "#/$defs/nonEmptyString"
           },
           "targetKind": {
@@ -2534,6 +2567,9 @@
             "items": {
               "$ref": "#/$defs/nonEmptyString"
             }
+          },
+          "description": {
+            "$ref": "#/$defs/nonEmptyString"
           }
         }
       },
@@ -2553,6 +2589,9 @@
             "$ref": "#/$defs/nonEmptyString"
           },
           "targetType": {
+            "$ref": "#/$defs/nonEmptyString"
+          },
+          "description": {
             "$ref": "#/$defs/nonEmptyString"
           }
         }
@@ -2583,6 +2622,13 @@
             "uniqueItems": true,
             "items": {
               "$ref": "#/$defs/scalar"
+            }
+          },
+          "valueDescriptions": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "$ref": "#/$defs/nonEmptyString"
             }
           }
         }
