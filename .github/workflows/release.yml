@@ -135,6 +135,54 @@ jobs:
           path: release-evidence/
           if-no-files-found: warn
 
+  build-wasm:
+    # The WebAssembly bundle of the exact wheel being released, tested in Node
+    # with the release version required, then packaged.
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rc-profiler-wasm
+          key: pyodide-${{ hashFiles('wasm/build.py') }}
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: release-distributions
+          path: dist
+      - name: Build the bundle from the release wheel
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements/release.txt pytest
+          python scripts/release_artifacts.py verify-checksums --dist-dir dist
+          wheel=(dist/*.whl)
+          python wasm/build.py --output "$PWD/wasm/web/bundle" --wheel "${wheel[0]}"
+      - name: Test the build tooling, the resolver and the bundle
+        env:
+          RC_EXPECT_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python -m pytest -q wasm/tests wasm/web/test/test_resolve.py
+          cd wasm/web && node --test test/wasm.test.mjs
+      - name: Package the bundle
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: python wasm/release.py package --bundle wasm/web/bundle --version "$RELEASE_VERSION" --out release-wasm
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-wasm
+          path: release-wasm/
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     needs: [build, smoke]
     if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -165,6 +213,64 @@ jobs:
           python3 scripts/release_artifacts.py publish --dist-dir dist \
             --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" \
             --commit "$RELEASE_COMMIT" "${args[@]}"
+
+  release-wasm:
+    # Attaches the WebAssembly archive and WASM-SHA256SUMS to the release that
+    # the release job published.
+    needs: [build, build-wasm, release]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: release-wasm
+          path: release-wasm
+      - name: Attach the verified WebAssembly assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          python3 wasm/release.py attach --out release-wasm \
+            --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT"
+
+  notify-site:
+    # Rebuilds https://runtimeconditions.io/wasm/ so it serves this release.
+    # The site serves only stable vMAJOR.MINOR.PATCH releases.
+    needs: [build, release-wasm]
+    if: needs.build.outputs.prerelease != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: none
+    steps:
+      - name: Check that the dispatch token is configured
+        id: token
+        env:
+          TOKEN: ${{ secrets.DOCS_REPO_DISPATCH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "::notice::DOCS_REPO_DISPATCH_TOKEN is not set, so runtimeconditions.io/wasm/ is not rebuilt"; fi
+      - name: Check that the site serves the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "supported=true" >> "$GITHUB_OUTPUT"; else echo "::notice::$TAG is not a vMAJOR.MINOR.PATCH tag, so runtimeconditions.io/wasm/ does not serve it"; fi
+      - name: Trigger the site rebuild
+        if: steps.token.outputs.present == 'true' && steps.tag.outputs.supported == 'true'
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.DOCS_REPO_DISPATCH_TOKEN }}
+          repository: runtimeconditions/runtimeconditions.github.io
+          event-type: wasm-release-published
+          client-payload: '{"profiler":"python","tag":"${{ github.ref_name }}"}'
 
   notify-homebrew:
     needs: [build, release]

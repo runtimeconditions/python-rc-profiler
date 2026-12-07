@@ -1,0 +1,15 @@
+{
+  "description": "A workload that needs a Redis cache configured by REDIS_URL. The bindings are pinned so the expected profile never changes; it is the profile the command line writes, in tests/fixtures/standalone/cache.profile.yaml.",
+  "files": {
+    "app.py": "app.py"
+  },
+  "requirements": [
+    "runtimeconditions-common-integrations==0.3.0",
+    "runtimeconditions-env-configuration==0.3.0"
+  ],
+  "options": {
+    "name": "my-service",
+    "workloadUri": "https://example.com/my-service",
+    "workloadVersion": "1.2.3"
+  }
+}
