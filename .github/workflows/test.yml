@@ -43,3 +43,54 @@ jobs:
         run: python -m pip install --disable-pip-version-check '.[test]'
       - name: Run all tests
         run: python -m pytest -q -ra
+
+  wasm:
+    # Builds the WebAssembly bundle and proves it end to end: the build and
+    # release tooling, the resolver, the bundle in Node (which must give the
+    # command line's profile), and the demo page in headless Chromium.
+    name: WebAssembly build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out profiler
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wasm/web/package-lock.json
+      - name: Keep the pinned Pyodide downloads between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/rc-profiler-wasm
+          key: pyodide-${{ hashFiles('wasm/build.py') }}
+      - name: Install the build and test tools
+        run: python -m pip install --disable-pip-version-check '.[test]'
+      - name: Test the build and release tooling
+        run: python -m pytest -q -ra wasm/tests
+      - name: Build the bundle, then test the resolver and the bundle in Node
+        run: bash wasm/testbed.sh test
+      - name: Test the demo page in a browser
+        working-directory: wasm/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Keep the demo screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-demo
+          path: wasm/web/test-results/
+          if-no-files-found: warn
+          retention-days: 14

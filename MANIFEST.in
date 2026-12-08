@@ -2,8 +2,12 @@ include README.md CONFORMANCE.md
 recursive-include scripts *.py
 recursive-include requirements *.txt
 recursive-include tests *.py
+# The standalone tests read the published binding wheels and the profile they give.
+recursive-include tests/fixtures *.whl *.yaml *.md
 exclude runtimeconditions_profiler/runtimeconditions.profile.v0.1.0.schema.yaml
 prune archive
+# The WebAssembly build is not part of the Python package.
+prune wasm
 prune build
 prune dist
 global-exclude __pycache__ *.py[cod] .DS_Store

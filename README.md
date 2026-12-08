@@ -139,6 +139,26 @@ from extension URIs. URI-only network resolution without an installed binding
 package is outside the current profiler command. No step requires an end user
 to pull the `extensions` repository or point the profiler at an extension file.
 
+## Generate a profile in a browser
+
+The [`wasm`](wasm/) folder runs the profiler on Pyodide, CPython compiled to
+WebAssembly, so a web page can generate a validated profile where no Python
+environment exists, such as a documentation site, a playground or a demo. The
+page supplies the workload's source files and the binding wheels it uses, which
+`runtimeconditions_profiler.standalone` unpacks in place of an installed
+environment, and the profile comes back after the same checks `generate`
+makes, byte for byte the same. Each release attaches the bundle as
+`runtimeconditions-profiler-<version>-wasm.tgz`, and each stable release's
+files are served at `https://runtimeconditions.io/wasm/python/<tag>/` so any
+page can load them. The [WebAssembly README](wasm/README.md) covers the
+motivation, the build, the JavaScript interface and how it behaves in a
+browser. To build it and open the demo page at <http://127.0.0.1:8080/>, with
+a Python that has the profiler's test dependencies installed:
+
+```sh
+PYTHON=.venv/bin/python wasm/testbed.sh demo
+```
+
 ## Continuous integration
 
 The [test workflow](.github/workflows/test.yml) runs the complete `tests/` suite
@@ -212,6 +232,15 @@ updates the `rc-profiler-python` formula to the new source archive. The job runs
 other profiler repositories. Without the secret it prints a notice and the release still succeeds.
 Prerelease tags, and stable tags not of the form `vMAJOR.MINOR.PATCH` such as `v1.0`, do not
 update the formula.
+
+The `build-wasm` job builds the WebAssembly bundle around the release's own wheel, runs its Node
+suite with the release version required, and packages it. After the GitHub Release is published,
+`release-wasm` attaches `runtimeconditions-profiler-<version>-wasm.tgz` and `WASM-SHA256SUMS` under
+the same rule: it confirms existing assets and never replaces bytes. `SHA256SUMS` and the PyPI upload
+still cover only the wheel and the source archive. For stable `vMAJOR.MINOR.PATCH` tags,
+`notify-site` then asks runtimeconditions.io to serve the release under `/wasm/python/`; it needs a
+`DOCS_REPO_DISPATCH_TOKEN` secret that can dispatch to `runtimeconditions/runtimeconditions.github.io`,
+and without it prints a notice. See [wasm/README.md](wasm/README.md).
 
 To reproduce a tagged release locally, use a fresh `dist` directory:
 

@@ -6,3 +6,8 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+
+# WebAssembly build, demo page and tests
+wasm/web/bundle/
+wasm/web/node_modules/
+wasm/web/test-results/
