@@ -242,7 +242,9 @@ def _wheel_files(archive: zipfile.ZipFile, label: str) -> dict[str, bytes]:
     for info in archive.infolist():
         if info.is_dir():
             continue
-        path = _wheel_path(info.filename, label)
+        # The name as stored: on Windows, zipfile turns backslashes in
+        # info.filename into slashes, and a backslash must be refused everywhere.
+        path = _wheel_path(info.orig_filename, label)
         if path in files:
             raise RuntimeConditionsError(f"{label}: {path} appears twice")
         if info.file_size > MAX_WHEEL_BYTES:
